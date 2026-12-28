@@ -218,77 +218,59 @@ def make_pdf(kind, rows, filters):
     return bytes(pdf.output())
 
 
+THEME_CSS = '@font-face {\n  font-family: HASMalayalam;\n  src: url(data:font/ttf;base64,FONT_DATA) format("truetype");\n  font-display: swap;\n}\n:root {\n  --navy:#182c52;\n  --blue:#315ba5;\n  --blue-soft:#e9effb;\n  --ink:#203252;\n  --muted:#586b84;\n  --paper:#fff;\n  --canvas:#f3f6fb;\n  --line:#dce4f0;\n  --copper:#a86d32;\n  --copper-soft:#fff1df;\n}\n[data-testid="stAppViewContainer"] {background:var(--canvas);color:var(--ink)}\nheader[data-testid="stHeader"] {height:0;min-height:0;overflow:hidden;background:transparent}\n[data-testid="stMainBlockContainer"],.block-container {\n  max-width:1420px!important;\n  padding:1rem clamp(1rem,3vw,2.75rem) 2rem!important;\n}\n[data-testid="stMainBlockContainer"] > [data-testid="stVerticalBlock"],\n.block-container > [data-testid="stVerticalBlock"] {gap:.8rem}\n[data-testid="stWidgetLabel"] p,[data-testid="stMarkdownContainer"] p,\n[data-testid="stSelectbox"] label,button p {\n  font-family:HASMalayalam,"Noto Sans Malayalam","Nirmala UI",sans-serif;\n}\n.masthead {\n  position:relative;overflow:hidden;display:flex;align-items:center;gap:17px;\n  border-radius:19px;padding:20px 24px;color:white;\n  background:linear-gradient(112deg,#17284c 0%,#223e70 66%,#315b91 100%);\n  border:1px solid #415a84;box-shadow:0 7px 22px #17284c20;\n}\n.masthead .pattern {\n  position:absolute;right:0;top:0;width:35%;height:100%;opacity:.34;pointer-events:none;\n}\n.masthead::after {\n  content:"";position:absolute;right:0;top:0;bottom:0;width:34%;pointer-events:none;\n  background-image:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'64\' height=\'64\' viewBox=\'0 0 64 64\'%3E%3Cg fill=\'none\' stroke=\'%23eac489\' stroke-width=\'1\'%3E%3Cpath d=\'M32 3 39 20 57 7 44 25 61 32 44 39 57 57 39 44 32 61 25 44 7 57 20 39 3 32 20 25 7 7 25 20Z\'/%3E%3Cpath d=\'M0 0 32 3 64 0 61 32 64 64 32 61 0 64 3 32Z\'/%3E%3C/g%3E%3C/svg%3E");\n  background-size:64px 64px;opacity:.24;mask-image:linear-gradient(to right,transparent,#000 55%);\n}\n.emblem {\n  position:relative;flex:none;width:61px;height:61px;display:grid;place-items:center;\n  color:#f5d49b;background:#243e67;border:1px solid #d3a65d;\n  clip-path:polygon(50% 0,65% 10%,82% 9%,91% 27%,100% 40%,93% 56%,94% 74%,78% 84%,68% 98%,50% 94%,32% 98%,22% 84%,6% 74%,7% 56%,0 40%,10% 27%,18% 9%,36% 10%);\n  font:700 40px/1 "Traditional Arabic",serif;\n}\n.mastcopy {position:relative;min-width:0}\n.mastcopy .kicker {font:700 12px/1.6 HASMalayalam,"Nirmala UI",sans-serif;color:#f1cf94}\n.mastcopy h1 {\n  font:700 clamp(23px,3vw,36px)/1.5 HASMalayalam,"Nirmala UI",sans-serif;\n  color:white;margin:0;padding:0;\n}\n.mastcopy p {font:13px/1.7 HASMalayalam,"Nirmala UI",sans-serif;color:#dbe7f7;margin:0}\n.sectiontitle {\n  font:700 clamp(19px,2.1vw,27px)/1.55 HASMalayalam,"Nirmala UI",sans-serif;\n  color:var(--navy);margin:6px 0 1px;\n}\n.muted {font:13px/1.65 HASMalayalam,"Noto Sans Malayalam","Nirmala UI",sans-serif;color:var(--muted)}\n.statsgrid {\n  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;\n}\n.stat,.rcard,.box,.roster,.nextcard {\n  background:var(--paper);border:1px solid var(--line);border-radius:15px;\n  box-shadow:0 3px 12px #182c520a;min-width:0;\n}\n.stat {\n  position:relative;overflow:hidden;padding:16px 15px 13px;\n  border-top:3px solid var(--blue);transition:box-shadow .18s,transform .18s;\n}\n.stat:nth-child(2){border-top-color:#278575}\n.stat.gold {border-top-color:#bd813c;background:#fffaf3}\n.stat:nth-child(4){border-top-color:#7182b0}\n.stat:hover,.rcard:hover {box-shadow:0 8px 20px #182c5218;transform:translateY(-2px)}\n.label {\n  font:600 13px/1.65 HASMalayalam,"Nirmala UI",sans-serif;color:var(--muted);\n}\n.value {\n  font:700 clamp(24px,2.8vw,37px)/1.3 HASMalayalam,"Nirmala UI",sans-serif;\n  color:var(--navy);letter-spacing:-.035em;margin:5px 0;overflow-wrap:anywhere;\n}\n.stat.gold .value {color:#94571f}\n.rcard {padding:17px;transition:box-shadow .18s,transform .18s}\n.rcard .value {font-size:clamp(22px,2.4vw,32px);color:var(--blue)}\n.recipientgrid,.nextgrid {\n  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;\n}\n.rcard .person {border-top:1px solid var(--line);padding:9px 0;font:13px/1.7 HASMalayalam,"Nirmala UI",sans-serif}\n.box {padding:14px}\n.dashgrid {\n  display:grid;grid-template-columns:minmax(0,1.65fr) minmax(230px,1fr);\n  gap:14px;align-items:start;\n}\n.dashpanel {\n  background:var(--paper);border:1px solid var(--line);border-radius:15px;\n  padding:16px;box-shadow:0 3px 12px #182c520a;min-width:0;\n}\n.dashpanel h2 {\n  font:700 18px/1.6 HASMalayalam,"Nirmala UI",sans-serif;\n  color:var(--navy);margin:0 0 8px;\n}\n.donutrow {display:flex;align-items:center;gap:15px;flex-wrap:wrap}\n.donut {\n  width:100px;height:100px;border-radius:50%;display:grid;place-items:center;flex:none;\n}\n.donutinside {\n  width:75px;height:75px;border-radius:50%;background:white;display:grid;place-items:center;\n  font:700 23px/1 HASMalayalam,"Nirmala UI",sans-serif;color:var(--navy);\n}\n.legendline {\n  display:flex;align-items:center;gap:8px;padding:5px 0;\n  font:13px/1.6 HASMalayalam,"Nirmala UI",sans-serif;color:var(--muted);\n}\n.legenddot {width:10px;height:10px;display:inline-block;border-radius:50%;background:#315ba5}\n.legenddot.wait {background:#d59b53}\n.progress {height:9px;overflow:hidden;border-radius:20px;background:#e4eaf5;margin:8px 0 2px}\n.progress i {display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#315ba5,#65a7bb)}\n.nextcard {padding:13px 15px;border-left:3px solid #698ac5;background:#f9fbff}\n.roster {padding:8px 16px}\n.rosterrow {\n  display:flex;align-items:center;gap:11px;padding:11px 0;\n  border-bottom:1px solid var(--line);\n}\n.rosterrow:last-child {border-bottom:0}\n.initial {\n  width:37px;height:37px;border-radius:12px;background:var(--blue-soft);color:var(--blue);\n  display:grid;place-items:center;flex:none;font:700 18px/1 HASMalayalam,"Nirmala UI",sans-serif;\n}\n.rostername {flex:1;min-width:0;overflow-wrap:anywhere;font:700 14px/1.6 HASMalayalam,"Nirmala UI",sans-serif}\n.tag {\n  display:inline-block;border-radius:20px;padding:4px 9px;font:600 11px/1.6 HASMalayalam,"Nirmala UI",sans-serif;\n  background:#e4f3ee;color:#23684e;white-space:nowrap;\n}\n.tag.wait {background:var(--copper-soft);color:#885523}\n[data-testid="stSelectbox"] [data-baseweb="select"] > div,\n[data-testid="stMultiSelect"] [data-baseweb="select"] > div,\n[data-testid="stTextInput"] input {\n  border-radius:11px!important;background:#fff!important;border-color:var(--line)!important;\n}\n[data-testid="stDownloadButton"] button {\n  border-radius:11px;background:var(--blue);color:#fff;border:1px solid var(--blue);\n}\n[data-testid="stDownloadButton"] button:hover {background:var(--navy);color:white}\n[data-testid="stDataFrame"],[data-testid="stExpander"] {border-radius:12px;overflow:hidden}\n@media(max-width:960px) {\n  .recipientgrid {grid-template-columns:repeat(2,minmax(0,1fr))}\n}\n@media(max-width:600px) {\n  [data-testid="stMainBlockContainer"],.block-container {padding:.65rem .75rem 1.25rem!important}\n  .masthead {padding:14px 13px;gap:10px;border-radius:15px}\n  .emblem {width:44px;height:44px;font-size:29px}\n  .mastcopy h1 {font-size:19px;line-height:1.5}\n  .mastcopy p,.mastcopy .longbrand {display:none}\n  .masthead::after {width:24%;opacity:.13}\n  .masthead .pattern {width:27%;opacity:.2}\n  .statsgrid {gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}\n  .stat {padding:10px 11px}\n  .value {font-size:24px}\n  .label,.muted {font-size:12px}\n  .recipientgrid,.nextgrid {grid-template-columns:1fr}\n  .roster {padding:5px 10px}\n  .dashgrid {grid-template-columns:1fr;gap:9px}\n  .dashpanel {padding:12px}\n  .donut {width:66px;height:66px}\n  .donutinside {width:48px;height:48px;font-size:17px}\n  .donutrow {gap:10px}\n  [data-testid="stHorizontalBlock"] {flex-wrap:wrap;gap:.5rem}\n  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {\n    flex:1 1 100%!important;min-width:100%!important;\n  }\n}\n@media(prefers-reduced-motion:reduce) {* {transition:none!important;animation:none!important}}\n'
+
+
 def render_style():
     font_data = base64.b64encode(FONT.read_bytes()).decode("ascii") if FONT.exists() else ""
-    css = """
-    <style>
-    @font-face{font-family:HASMalayalam;src:url(data:font/ttf;base64,FONT_DATA) format('truetype');font-display:swap}
-    :root{--deep:#103b35;--green:#17634f;--gold:#ba904b;--paper:#fffefa;--cream:#f6f3eb;--line:#dce2d6;--muted:#586e62}
-    [data-testid="stAppViewContainer"]{background:var(--cream);color:var(--deep)}
-    [data-testid="stHeader"]{height:0;visibility:hidden}
-    [data-testid="stMainBlockContainer"],.block-container{padding:0.75rem clamp(0.8rem,3vw,2.8rem) 1.5rem!important;max-width:1600px!important}
-    [data-testid="stVerticalBlock"]{gap:.65rem}
-    [data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] h1,
-    [data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3,
-    [data-testid="stWidgetLabel"] p,button p,label p{font-family:HASMalayalam,'Noto Sans Malayalam','Nirmala UI',sans-serif}
-    [data-testid="stRadio"] [role="radiogroup"]{display:flex;flex-wrap:wrap;gap:6px}
-    [data-testid="stRadio"] [role="radiogroup"] label{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:7px 11px;margin:0;transition:background .18s,border .18s}
-    [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked){background:var(--deep);border-color:var(--deep);color:#fff}
-    [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p{color:#fff}
-    [data-testid="stRadio"] [role="radiogroup"] label:hover{border-color:var(--gold)}
-    [data-testid="stDataFrame"],[data-testid="stExpander"],[data-testid="stSelectbox"]>div,
-    [data-testid="stMultiSelect"]>div{border-radius:12px}
-    [data-testid="stDownloadButton"] button,[data-testid="stButton"] button{border:1px solid #a5bcaa;border-radius:10px;background:var(--paper);color:var(--deep)}
-    [data-testid="stDownloadButton"] button:hover,[data-testid="stButton"] button:hover{border-color:var(--green);color:var(--green)}
-    .hasbrand{display:flex;align-items:center;gap:12px;padding:2px 0 7px;border-bottom:1px solid var(--line)}
-    .seal{width:45px;height:47px;display:grid;place-items:center;background:var(--deep);color:#f2d69a;
-      clip-path:polygon(50% 0,66% 11%,84% 10%,91% 29%,100% 44%,92% 60%,94% 78%,76% 87%,65% 100%,50% 93%,35% 100%,24% 87%,6% 78%,8% 60%,0 44%,9% 29%,16% 10%,34% 11%)}
-    .seal span{font:700 32px/1 'Traditional Arabic',serif;margin-top:-5px}
-    .brandname{font:800 23px/1.1 sans-serif;letter-spacing:.08em;color:var(--deep)}
-    .branddesc,.muted{font:12px/1.7 HASMalayalam,'Nirmala UI',sans-serif;color:var(--muted)}
-    .hero{position:relative;overflow:hidden;isolation:isolate;padding:17px 21px;border-radius:16px;
-      background:linear-gradient(110deg,#103b35,#1c6551);color:white;box-shadow:0 5px 16px #103b351a;animation:appear .4s ease}
-    .hero:before{content:"";position:absolute;inset:0 0 0 auto;width:38%;z-index:-1;opacity:.22;
-      background:repeating-conic-gradient(from 22.5deg at 50% 50%,transparent 0deg 22deg,#e6cc94 22deg 23deg,transparent 23deg 45deg);
-      background-size:44px 44px;mask-image:linear-gradient(to right,transparent,#000)}
-    .hero h1{font:700 clamp(23px,3vw,36px)/1.55 HASMalayalam,'Nirmala UI',sans-serif;margin:0;color:white}
-    .hero p{font:13px/1.7 HASMalayalam,'Nirmala UI',sans-serif;color:#d8e9df;margin:0}
-    .heroarch{position:absolute;right:3%;bottom:0;height:94%;width:17%;opacity:.38;z-index:-1}
-    .eyebrow{font:600 11px/1.6 HASMalayalam,'Nirmala UI',sans-serif;color:#e5c987}
-    .sectiontitle{font:700 21px/1.6 HASMalayalam,'Nirmala UI',sans-serif;color:var(--deep);margin:2px 0}
-    .statsgrid,.recipientgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
-    .stat,.rcard,.box{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 12px #103b3509}
-    .stat,.rcard{padding:14px;animation:appear .4s both;min-width:0;transition:transform .2s}
-    .stat:hover,.rcard:hover{transform:translateY(-2px)}
-    .stat:nth-child(2){animation-delay:.05s}.stat:nth-child(3){animation-delay:.1s}.stat:nth-child(4){animation-delay:.15s}
-    .stat .value,.rcard .value{font:700 clamp(21px,2.4vw,32px)/1.35 HASMalayalam,'Nirmala UI',sans-serif;color:var(--green);overflow-wrap:anywhere;margin:4px 0}
-    .stat.gold .value{color:#936219}.stat .label,.rcard .label{font:600 12px/1.7 HASMalayalam,'Nirmala UI',sans-serif;color:var(--muted)}
-    .box{padding:14px;margin:3px 0}.recipientgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
-    .nextgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-    .nextcard{background:#edf2e8;border:1px solid var(--line);border-radius:13px;padding:12px}
-    .rcard .person{border-top:1px solid var(--line);padding:7px 0;font:12px/1.7 HASMalayalam,'Nirmala UI',sans-serif}
-    .tag{display:inline-block;padding:3px 9px;border-radius:20px;background:#e0f0e6;color:var(--green);font-size:11px}
-    .tag.wait{background:#fff0d1;color:#835414}
-    .progress{height:10px;overflow:hidden;border-radius:20px;background:#eadfc8;margin:6px 0}
-    .progress i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#18765d,#55a57e)}
-    @keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-    @media(max-width:900px){.statsgrid,.recipientgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media(max-width:600px){[data-testid="stMainBlockContainer"],.block-container{padding:0.55rem .7rem 1rem!important}
-      [data-testid="stVerticalBlock"]{gap:.48rem}.hero{padding:12px 14px}.seal{width:36px;height:38px}
-      .seal span{font-size:26px}.brandname{font-size:19px}.stat,.rcard,.box{padding:10px}
-      .statsgrid{gap:7px}.recipientgrid,.nextgrid{grid-template-columns:1fr}
-      [data-testid="stRadio"] [role="radiogroup"]{gap:4px}
-      [data-testid="stRadio"] [role="radiogroup"] label{padding:4px 7px;font-size:11px}
-      [data-testid="stHorizontalBlock"]{flex-wrap:wrap;gap:.5rem}
-      [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{min-width:min(100%,150px)!important;flex:1 1 150px!important}
-    }
-    @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-    </style>"""
-    st.markdown(css.replace("FONT_DATA", font_data), unsafe_allow_html=True)
+    st.html("<style>" + THEME_CSS.replace("FONT_DATA", font_data) + "</style>")
 
 
 def html_block(value):
-    st.markdown(value, unsafe_allow_html=True)
+    st.html(value)
+
+
+def masthead():
+    html_block(
+        '<header class="masthead">'
+        '<svg class="pattern" viewBox="0 0 240 100" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">'
+        '<defs><pattern id="stars" width="60" height="60" patternUnits="userSpaceOnUse">'
+        '<g fill="none" stroke="#e8c187" stroke-width="1">'
+        '<path d="M30 2 37 19 55 5 43 23 58 30 43 37 55 55 37 43 30 58 23 43 5 55 17 37 2 30 17 23 5 5 23 19Z"/>'
+        '<path d="M0 0 30 2 60 0 58 30 60 60 30 58 0 60 2 30Z"/></g>'
+        '</pattern></defs><rect width="240" height="100" fill="url(#stars)"/></svg>'
+        '<div class="emblem" aria-label="HAS അറബി ചിഹ്നം">هـ</div>'
+        '<div class="mastcopy"><div class="kicker">HAS<span class="longbrand"> · ഹിദായത്തുല്‍ അനാം സംഘം</span></div>'
+        '<h1>മസ്ജിദ് ശമ്പള സഹായം</h1><p>മാസാന്ത സംഭാവനയും സഹായ വിതരണവും</p></div></header>'
+    )
+
+
+def overview_panels(rows):
+    received, pending = totals(rows)
+    paid_count = sum(r["paid"] for r in rows)
+    pct = round(100 * paid_count / len(rows)) if rows else 0
+    people = []
+    for i, r in enumerate(sorted(rows, key=lambda r: not r["paid"]), 1):
+        status = PAID if r["paid"] else PENDING
+        people.append(
+            '<div class="rosterrow">'
+            f'<span class="initial">{i:02d}</span>'
+            f'<div class="rostername">{escape(r["name"])}<div class="muted">{money(r["amount"])}</div></div>'
+            f'<span class="tag {"" if r["paid"] else "wait"}">{status}</span></div>'
+        )
+    roster = "".join(people) or '<div class="muted">ഈ മാസത്തിൽ രേഖകളില്ല.</div>'
+    html_block(
+        '<div class="dashgrid"><section class="dashpanel"><h2>സംഭാവന നൽകേണ്ടവർ</h2>'
+        + roster + '</section><section class="dashpanel"><h2>പേയ്മെന്റ് പുരോഗതി</h2>'
+        '<div class="donutrow">'
+        f'<div class="donut" style="background:conic-gradient(#315ba5 {pct}%,#e4eaf5 0)">'
+        f'<div class="donutinside">{pct}%</div></div>'
+        '<div><div class="legendline"><i class="legenddot"></i>'
+        f'{PAID} · {paid_count}</div><div class="legendline"><i class="legenddot wait"></i>'
+        f'{PENDING} · {len(rows)-paid_count}</div></div></div>'
+        f'<div class="muted">ലഭിച്ചത് · {money(received)}</div>'
+        f'<div class="muted">നൽകാനുള്ളത് · {money(pending)}</div></section></div>'
+    )
 
 
 def section(title, caption=""):
@@ -384,6 +366,7 @@ def report_builder(records):
 
 @st.fragment(run_every="60s")
 def dashboard():
+    masthead()
     try:
         records = fetch_records(os.getenv("GCC_SHEET_URL", SHEET_URL))
     except requests.HTTPError as exc:
@@ -396,35 +379,26 @@ def dashboard():
         st.error(str(exc))
         return
 
-    html_block('<div class="hasbrand"><div class="seal" aria-label="അറബി അക്ഷരം"><span>هـ</span></div>'
-               '<div><div class="brandname">HAS</div><div class="branddesc">മസ്ജിദ് ശമ്പള സഹായ പദ്ധതി</div></div></div>')
-    page = st.radio("വിഭാഗം", NAV, horizontal=True, label_visibility="collapsed", key="has_nav")
+    nav_col, period_col = st.columns([2, 1])
+    page = nav_col.selectbox("വിഭാഗം", NAV, key="has_page_v2")
     months = sorted({local_month()} | {r["month"] for r in records}, reverse=True)
     if page in (NAV[0], NAV[1], NAV[2], NAV[4]):
-        selected = st.selectbox("മാസം തിരഞ്ഞെടുക്കുക", months, format_func=month_label, key="has_month")
+        selected = period_col.selectbox("മാസം തിരഞ്ഞെടുക്കുക", months, index=months.index(local_month()),
+                                        format_func=month_label, key="has_month_v2")
     else:
         selected = local_month()
+        period_col.caption("ലൈവ് രേഖകൾ · ഓരോ മിനിറ്റിലും പുതുക്കുന്നു")
     rows = [r for r in records if r["month"] == selected]
     received, pending = totals(rows)
     paid_count = sum(r["paid"] for r in rows)
 
     if page == NAV[0]:
-        html_block('<div class="hero"><svg class="heroarch" viewBox="0 0 120 100" fill="none" '
-                   'stroke="#efd5a0" stroke-width="1.5" aria-hidden="true">'
-                   '<path d="M8 100V52C8 30 35 20 60 3c25 17 52 27 52 49v48'
-                   'M17 100V54c0-19 22-28 43-44 21 16 43 25 43 44v46'
-                   'M32 100V67h56v33M37 67c0-13 12-20 23-30 11 10 23 17 23 30"/>'
-                   '</svg><div class="eyebrow">HAS · മാസാന്ത സഹായം</div>'
-                   '<h1>മസ്ജിദ് ശമ്പള സഹായം</h1><p>സംഭാവനകളും സഹായ വിതരണവും ഒരിടത്ത്.</p></div>')
+        section("മാസത്തെ സ്ഥിതി", month_label(selected))
         stat_cards([("സംഭാവന നൽകേണ്ടവർ", len(rows), month_label(selected), False),
                     ("ലഭിച്ച തുക", money(received), "നൽകിയ സംഭാവന", False),
                     ("നൽകാനുള്ള തുക", money(pending), "കുടിശ്ശിക", True),
                     ("നൽകിയവർ", f"{paid_count}/{len(rows)}", "പേയ്മെന്റ് നില", False)])
-        pct = round(100 * paid_count / len(rows)) if rows else 0
-        html_block(f'<div class="box"><div class="muted">പേയ്മെന്റ് പുരോഗതി · {pct}%</div>'
-                   f'<div class="progress"><i style="width:{pct}%"></i></div></div>')
-        section("തിരഞ്ഞെടുത്ത മാസത്തെ ഊഴം", month_label(selected))
-        table(rows)
+        overview_panels(rows)
         section("സ്വീകർത്താക്കളുടെ കണക്ക്", "ഈ മാസത്തെ തുകയും സംഭാവനയുടെ ഉറവിടവും.")
         recipient_cards(rows)
         future = grouped([r for r in records if r["month"] > local_month()], "month")
