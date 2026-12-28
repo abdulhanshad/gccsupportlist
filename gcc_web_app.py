@@ -5,6 +5,10 @@ This dashboard is read-only. Update the source sheet to change contributions.
 """
 import json
 import os
+import csv
+import io
+import re
+from datetime import datetime
 
 import requests
 import streamlit as st
@@ -21,20 +25,99 @@ iframe{border:0}
 </style>""", unsafe_allow_html=True)
 
 
+def month_key(value):
+    value = value.strip()
+    for fmt in ("%b-%y", "%b-%Y", "%B %Y", "%b %Y", "%Y-%m", "%Y-%m-%d",
+                "%m/%Y", "%d/%m/%Y", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(value, fmt).strftime("%Y-%m")
+        except ValueError:
+            pass
+    return ""
+
+
+def normalize_sheet(content):
+    """Read the published register, including merged month cells."""
+    rows = list(csv.reader(io.StringIO(content)))
+    aliases = {
+        "month": {"month", "monthyear", "period"},
+        "name": {"contributor", "name", "namemalayalam", "payer", "member"},
+        "amount": {"amount", "contribution"},
+        "status": {"status", "paymentstatus"},
+        "date": {"paymentdate", "paiddate", "datepaid"},
+        "recipient": {"recipient", "paidto"},
+    }
+    header = None
+    for i, row in enumerate(rows[:50]):
+        names = [re.sub(r"[^a-z0-9]", "", cell.lower()) for cell in row]
+        cols = {key: next((j for j, name in enumerate(names) if name in options), -1)
+                for key, options in aliases.items()}
+        if cols["month"] >= 0 and cols["name"] >= 0:
+            header = i
+            break
+    if header is None:
+        raise ValueError("Month and Name headers were not found in the published CSV.")
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["Month", "Contributor", "Amount", "PaidDate", "Recipient", "Status"])
+    active_month = ""
+    count = 0
+    for row in rows[header + 1:]:
+        def cell(key):
+            index = cols[key]
+            return row[index].strip() if 0 <= index < len(row) else ""
+        month = cell("month")
+        if month:
+            active_month = month_key(month)
+        name, status = cell("name"), cell("status").upper()
+        if not active_month or not name or name.lower().startswith(("total", "grand total")):
+            continue
+        if cols["status"] >= 0 and status not in {"PAID", "PENDING", "UNPAID", "NOT PAID"}:
+            continue
+        writer.writerow([active_month, name, cell("amount"), cell("date") if status != "PENDING"
+                          and status not in {"UNPAID", "NOT PAID"} else "",
+                          cell("recipient"), status])
+        count += 1
+    if not count:
+        raise ValueError("No contribution records were found below the headers.")
+    return output.getvalue()
+
+
 @st.fragment(run_every="60s")
 def dashboard():
+    st.button("ഷീറ്റ് ഇപ്പോൾ പുതുക്കുക", key="refresh_live_sheet")
     url = os.getenv("GCC_SHEET_URL", SHEET_URL)
+    problem = ""
     try:
         response = requests.get(url, timeout=25, headers={"Cache-Control": "no-cache"})
         response.raise_for_status()
-        csv = response.content.decode("utf-8-sig")
-        if "<html" in csv[:500].lower():
-            raise ValueError("The sheet did not return CSV.")
-    except (requests.RequestException, UnicodeError, ValueError):
-        csv = None
+        content = response.content.decode("utf-8-sig")
+        if "<html" in content[:500].lower():
+            raise ValueError("The published URL returned HTML instead of CSV.")
+        csv_data = normalize_sheet(content)
+    except requests.HTTPError as exc:
+        csv_data = None
+        problem = f"Google Sheets returned HTTP {exc.response.status_code}."
+    except requests.RequestException:
+        csv_data = None
+        problem = "The Streamlit server could not reach Google Sheets."
+    except (UnicodeError, ValueError) as exc:
+        csv_data = None
+        problem = str(exc)
     # Pass data as a JavaScript string, escaping HTML script delimiters.
-    boot = json.dumps(csv, ensure_ascii=True).replace("<", "\\u003c")
-    html = HTML.replace("const DEFAULT_URL=", "const BOOT_CSV=" + boot + ";\nconst DEFAULT_URL=")
+    boot = json.dumps(csv_data, ensure_ascii=True).replace("<", "\\u003c")
+    error = json.dumps(problem, ensure_ascii=True).replace("<", "\\u003c")
+    html = HTML.replace("const DEFAULT_URL=", "const BOOT_ERROR=" + error + ";const BOOT_CSV=" + boot + ";\nconst DEFAULT_URL=")
+    html = html.replace("let data=demo()", "let data=[]")
+    html = html.replace("if(!live)data=demo();", "if(!live)data=[];")
+    html = html.replace("throw Error('ഷീറ്റ് വായിക്കാനായില്ല')", "throw Error(BOOT_ERROR||'ഷീറ്റ് വായിക്കാനായില്ല')")
+    html = html.replace("സാമ്പിൾ ഡാറ്റ", "ലൈവ് വിവരങ്ങളില്ല")
+    html = html.replace("ഷീറ്റ് ലഭ്യമല്ല · സാമ്പിൾ കാണിക്കുന്നു", "ഷീറ്റ് ലഭ്യമല്ല")
+    html = html.replace("സാമ്പിൾ വിവരങ്ങൾ", "ലൈവ് വിവരങ്ങളില്ല")
+    html = html.replace("esc(r.date||'—')", "esc(r.date==='നൽകി'?'—':r.date||'—')")
+    html = html.replace("</head>", "<style>#refreshBtn{display:none}</style></head>")
+    html = html.replace("document.getElementById('content').innerHTML=html}",
+                        "document.getElementById('content').innerHTML=(error?'<div class=\"notice warn\">'+esc(error)+'</div>':'')+html}")
     html = html.replace("'" + SHEET_URL + "'", json.dumps(url).replace("<", "\\u003c"))
     html = html.replace("let r=await fetch(sheetUrl,{cache:'no-store',signal:AbortSignal.timeout(12000)});",
                         "let r=sheetUrl===DEFAULT_URL?{ok:BOOT_CSV!==null,text:async()=>BOOT_CSV}:await fetch(sheetUrl,{cache:'no-store',signal:AbortSignal.timeout(12000)});")
