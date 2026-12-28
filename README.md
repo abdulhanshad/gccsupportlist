@@ -1,32 +1,28 @@
-# GCC Malayalam Dashboard
+# HAS Masjid Salary Support Dashboard
 
-## Deploy or update
+## Update your Streamlit deployment
 
 Upload gcc_web_app.py and requirements.txt to the root of your GitHub
-repository. In Streamlit Community Cloud set the main file path to
-gcc_web_app.py. If already deployed, commit the updated file to the branch
-used by Streamlit and reboot the app if needed.
+repository. Set the Streamlit main file path to gcc_web_app.py. Commit to
+the branch used by the deployment.
 
-The provided published Google Sheets CSV URL is included in the Python file.
-The server fetches it on startup and every 60 seconds while the app is active.
-Use the sheet refresh button to fetch it immediately.
+The app includes the published Google Sheets CSV URL. It refreshes every
+60 seconds while the app is active. The dashboard is read-only.
 
-## Live sheet format
+## Features
 
-The app detects the header row within the first 50 rows. It supports the
-provided Month-Year, Name (Malayalam), Status, Recipient, Payment Date and
-Amount columns. Blank month cells inherit the preceding month for paired
-contributors. Month labels such as Dec-26 are supported. Amounts come from
-the sheet. PAID and PENDING determine payment status, including when a
-payment date has not been entered.
+- Malayalam interface with HAS Arabic-letter branding and geometric details
+- Monthly contributors, paid and pending amounts, and upcoming turns
+- Recipient ledger with amounts, contributing people, and reference numbers
+  when a reference column exists in the sheet
+- Monthly or all-month recipient view and search
+- Committee reports and reminder message previews
 
-Only normalized contribution records are sent to the dashboard. The app
-shows a connection or format error if the sheet cannot be read. It does not
-substitute sample records.
+Recipient totals include only records marked PAID with a recipient. Pending
+or unassigned records are shown separately. The app does not infer missing
+transaction references or send WhatsApp messages.
 
-The dashboard is read-only. Reminder previews do not send WhatsApp messages.
-
-## Run locally
+## Local run
 
     pip install -r requirements.txt
     streamlit run gcc_web_app.py
