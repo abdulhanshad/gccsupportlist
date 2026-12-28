@@ -1,44 +1,75 @@
-"""GCC Malayalam dashboard. Run with: streamlit run gcc_web_app.py
+"""HAS Malayalam masjid salary support dashboard.
 
-The published Google Sheet is read by the Streamlit server every 60 seconds.
-This dashboard is read-only. Update the source sheet to change contributions.
+Run with: streamlit run gcc_web_app.py
+Keep NotoSansMalayalam-Regular.ttf beside this file for printable PDFs.
 """
-import json
-import os
+import base64
 import csv
 import io
+import os
 import re
+from collections import defaultdict
 from datetime import datetime
+from html import escape
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
+from fpdf import FPDF
 
+HERE = Path(__file__).resolve().parent
+FONT = HERE / "NotoSansMalayalam-Regular.ttf"
 SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ5XEC9kiLUos8iiTS9sFo5vbz_gJTfoVW-0PXgCVphl32_d14yazIuwWN32-Mvn2qpjQCLJ_kNnT7J/pub?output=csv"
-HTML = '<!doctype html>\n<html lang="ml">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>HAS മസ്ജിദ് ശമ്പള സഹായം</title>\n<style>\n@import url(\'https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Noto+Naskh+Arabic:wght@500;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&display=swap\');\n:root{--deep:#103b35;--forest:#175447;--teal:#16836b;--gold:#bd9149;--cream:#f6f3eb;--paper:#fffefa;--ink:#203c36;--muted:#61756d;--line:#dedfd3;--pale:#e3f2e9;--amber:#fff0d1}\n*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:14px/1.75 \'Noto Sans Malayalam\',\'Nirmala UI\',sans-serif}\nbutton,input,select{font:inherit}button{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #35a88a;outline-offset:3px}\n.layout{display:grid;grid-template-columns:238px minmax(0,1fr);min-height:100vh}\n.side{background:var(--deep);color:#d9e9de;position:sticky;top:0;height:100vh;padding:23px 15px;display:flex;flex-direction:column;overflow:auto}\n.brand{display:flex;align-items:center;gap:12px;padding:4px 5px 24px;border-bottom:1px solid #ffffff26}\n.seal{width:53px;height:56px;flex:none;display:grid;place-items:center;position:relative;color:#f4d69a;background:#205447;clip-path:polygon(50% 0,64% 10%,82% 9%,90% 27%,100% 40%,93% 56%,94% 74%,78% 84%,68% 98%,50% 94%,32% 98%,22% 84%,6% 74%,7% 56%,0 40%,10% 27%,18% 9%,36% 10%)}\n.seal span{font:700 37px/1 \'Noto Naskh Arabic\',\'Traditional Arabic\',serif;margin-top:-7px}\n.brand b{display:block;color:#fff;font-size:22px;font-family:Manrope,sans-serif;letter-spacing:.06em}.brand small,.sidefoot{color:#b2c8bb;font-size:11px}\n.navlabel{margin:27px 10px 10px;font-size:11px;color:#9db7aa}.nav{display:flex;align-items:center;gap:11px;width:100%;text-align:left;border:1px solid transparent;background:transparent;color:#d9e9de;border-radius:11px;padding:12px 10px;margin:3px 0;transition:background .2s,transform .2s}\n.nav:hover{background:#ffffff0d;transform:translateX(2px)}.nav.active{background:#285b4c;border-color:#6e927a;color:#fff1cf;box-shadow:inset 3px 0 #d4af68;font-weight:700}\n.ico{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}\n.sidefoot{margin-top:auto;border-top:1px solid #ffffff24;padding:16px 7px 0;line-height:1.9}\nmain{padding:24px clamp(18px,3vw,43px) 38px;min-width:0;max-width:1640px;width:100%;margin:auto}\n.top,.toolbar,.panelhead,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}\n.top{color:var(--muted);font-size:12px;margin-bottom:17px}\n.live,.tag{display:inline-flex;align-items:center;gap:6px;border-radius:30px;padding:5px 10px;font-size:11px;font-weight:700;background:var(--pale);color:#195e48}\n.live i,.dot{width:8px;height:8px;border-radius:50%;background:#279b71;display:inline-block;flex:none}\n.live.bad,.tag.pending{background:var(--amber);color:#805411}.live.bad i,.dot.wait{background:#c58a25}\n.hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(115deg,#103b35 0%,#175749 70%,#216b56 100%);border:1px solid #50735c;border-radius:22px;color:white;padding:clamp(21px,3vw,38px);min-height:163px;box-shadow:0 11px 30px #143c3020;animation:rise .5s ease}\n.hero:before{content:\'\';position:absolute;inset:0 0 0 auto;width:43%;background-image:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'90\' height=\'90\' viewBox=\'0 0 90 90\'%3E%3Cg fill=\'none\' stroke=\'%23dbc48d\' stroke-opacity=\'.22\' stroke-width=\'1\'%3E%3Cpath d=\'M45 5 56 27 80 10 63 34 85 45 63 56 80 80 56 63 45 85 34 63 10 80 27 56 5 45 27 34 10 10 34 27Z\'/%3E%3Cpath d=\'M0 0 45 5 90 0 85 45 90 90 45 85 0 90 5 45Z\'/%3E%3C/g%3E%3C/svg%3E");mask-image:linear-gradient(to right,transparent,#000 50%);z-index:-1}\n.arch{position:absolute;right:3%;bottom:0;width:20%;height:96%;opacity:.38;z-index:-1}\n.eyebrow{color:#e3c58a;font-size:12px;font-weight:600;letter-spacing:.035em}.hero h1{font-size:clamp(25px,3vw,42px);line-height:1.5;margin:4px 0;font-weight:700;max-width:78%}.hero p{color:#d7e6da;max-width:70%;margin:0;font-size:14px}\n.toolbar{margin:22px 0 14px}.toolbar h2,h2,h3,p{margin:0}h2{font-size:21px;line-height:1.65}h3{font-size:16px;line-height:1.7}.muted{color:var(--muted);font-size:12px}\nselect,input{background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-width:0}\n.btn{border:1px solid var(--line);background:var(--paper);color:var(--forest);border-radius:10px;padding:9px 13px;display:inline-flex;align-items:center;gap:7px;font-weight:600;transition:transform .2s,background .2s}.btn:hover{transform:translateY(-2px);background:#e9f2e9}\n.btn .ico{width:17px;height:17px}.actions{justify-content:flex-start}\n.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}\n.card,.panel{background:var(--paper);border:1px solid var(--line);border-radius:17px;box-shadow:0 4px 15px #27463309}\n.card{padding:16px;animation:rise .45s both;transition:transform .2s;min-width:0}.card:hover{transform:translateY(-3px)}.card:nth-child(2){animation-delay:.05s}.card:nth-child(3){animation-delay:.1s}.card:nth-child(4){animation-delay:.15s}\n.cardtop{display:flex;justify-content:space-between;align-items:center;gap:5px}.tile{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--pale);color:var(--forest)}.tile.gold{background:var(--amber);color:#885b1c}\n.metric{font:800 clamp(24px,2.5vw,36px)/1.3 Manrope,\'Nirmala UI\',sans-serif;letter-spacing:-.045em;margin:8px 0 2px;overflow-wrap:anywhere}\n.grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:16px;margin-top:17px}\n.panel{padding:20px;min-width:0;animation:rise .4s both}.panelhead{margin-bottom:8px}.section{margin-top:17px}.tag{white-space:nowrap}.tag.neutral{background:#e8ede6;color:#536b5c}\n.person{display:flex;align-items:center;gap:11px;padding:12px 0;border-bottom:1px solid #e7e8df}.person:last-child{border-bottom:0}\n.avatar{width:38px;height:38px;display:grid;place-items:center;background:var(--pale);color:var(--forest);border-radius:12px;flex:none;font-weight:700;font-size:17px}\n.who{flex:1;min-width:0;overflow-wrap:anywhere}.who b{display:block}.who small{font-size:11px;color:var(--muted)}\n.ringwrap{display:flex;align-items:center;gap:15px;margin:16px 0}.ring{width:100px;height:100px;display:grid;place-items:center;border-radius:50%;flex:none;transition:background .4s}.ringinside{width:76px;height:76px;border-radius:50%;background:var(--paper);display:grid;place-content:center;text-align:center}.ringinside b{font:800 23px Manrope,sans-serif}.ringinside small{font-size:9px;color:var(--muted)}\n.legend{display:grid;gap:8px;flex:1;font-size:12px}.legend div{display:flex;align-items:center;gap:6px}.legend b{margin-left:auto}\n.upgrid,.recipientgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}\n.monthcard,.recipientcard{background:#f4f6ed;border:1px solid #d8dfd0;border-radius:13px;padding:14px;text-align:left;color:var(--ink);min-width:0}\n.monthcard{transition:transform .2s,border .2s}.monthcard:hover{transform:translateY(-3px);border-color:var(--teal)}\n.cal{display:flex;align-items:center;gap:7px;color:var(--forest);font-weight:700;margin-bottom:8px}.names{font-weight:600;overflow-wrap:anywhere}\n.recipientcard{background:var(--paper);box-shadow:0 3px 12px #26463309}.recipientcard .metric{color:var(--forest)}.recipientcard .person{padding:8px 0}.recipientcard .who{font-size:12px}\n.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}th,td{text-align:left;padding:11px;border-bottom:1px solid var(--line)}th{font-size:12px;background:#edf2e8;color:var(--muted)}td{font-size:13px}\n.notice{background:#e7f1e6;border:1px solid #d2e1cf;border-radius:12px;padding:12px 15px;margin:12px 0;color:#295747;overflow-wrap:anywhere}.notice.bad{background:var(--amber);color:#79500e;border-color:#ead5a8}\n.empty{color:var(--muted);padding:16px 0}.search{width:min(320px,100%)}.foot{margin-top:20px;color:var(--muted);font-size:11px}\ndialog{border:1px solid var(--line);border-radius:17px;padding:22px;background:var(--paper);color:var(--ink);width:min(460px,92vw);box-shadow:0 18px 55px #103b3540}dialog::backdrop{background:#103b3566}\n@keyframes rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}\n@media(max-width:1150px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.recipientgrid{grid-template-columns:repeat(2,1fr)}}\n@media(max-width:720px){.layout{display:block}.side{position:static;height:auto;padding:10px 14px;overflow:visible}.brand{padding:0 0 8px;border:0}.seal{width:37px;height:39px}.seal span{font-size:27px}.brand b{font-size:17px}.brand small,.navlabel,.sidefoot{display:none}#navs{display:flex;overflow:auto;gap:4px;scrollbar-width:none}.nav{width:auto;white-space:nowrap;padding:6px 8px;font-size:11px;margin:0}.nav .ico{display:none}main{padding:12px 14px}.hero{padding:15px;min-height:0;border-radius:16px}.hero h1{font-size:23px}.hero p{font-size:12px}.top{margin-bottom:9px;font-size:10px}.toolbar{margin:12px 0 9px}.stats{gap:8px}.card,.panel{padding:12px}.metric{font-size:24px}.tile{width:27px;height:27px}.tile .ico{width:16px;height:16px}.upgrid,.recipientgrid{grid-template-columns:1fr}.arch{width:26%}}\n@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}\n@media print{.side,.top,.toolbar,.actions,.foot,button{display:none!important}.layout{display:block}main{padding:0}.panel,.card{box-shadow:none}}\n</style>\n</head>\n<body>\n<svg xmlns="http://www.w3.org/2000/svg" style="display:none">\n<symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></symbol>\n<symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></symbol>\n<symbol id="wallet" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 8V6a3 3 0 0 1 3-3h12m3 9h-6v4h6"/></symbol>\n<symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>\n<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>\n<symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 10h18"/></symbol>\n<symbol id="doc" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7"/></symbol>\n<symbol id="bell" viewBox="0 0 24 24"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20h4"/></symbol>\n<symbol id="refresh" viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/></symbol>\n</svg>\n<div class="layout">\n<aside class="side">\n<div class="brand"><div class="seal" aria-label="അറബി അക്ഷരം ഹാ"><span>هـ</span></div><div><b>HAS</b><small>ഹിദായത്തുൽ അനാം സംഘം</small></div></div>\n<div class="navlabel">പ്രധാന മെനു</div><nav id="navs"></nav>\n<div class="sidefoot">മസ്ജിദ് ശമ്പള സഹായ പദ്ധതി<br>മാസാന്ത സംഭാവന രജിസ്റ്റർ</div>\n</aside>\n<main>\n<div class="top"><span>HAS / <span id="crumb">ഡാഷ്ബോർഡ്</span></span><span id="live" class="live"><i></i>ലൈവ് രേഖകൾ</span></div>\n<header class="hero">\n<svg class="arch" viewBox="0 0 180 160" fill="none" stroke="#ead39e" stroke-width="1.5" aria-hidden="true">\n<path d="M13 160V83C13 49 54 34 90 7c36 27 77 42 77 76v77M23 160V84c0-29 35-43 67-67 32 24 67 38 67 67v76M35 160V91c0-24 28-38 55-59 27 21 55 35 55 59v69"/>\n<path d="M47 160v-54h86v54M52 106c0-18 18-26 38-40 20 14 38 22 38 40M90 66v-8m-8 102v-31q8-14 16 0v31"/>\n</svg>\n<div class="eyebrow">HAS • മസ്ജിദ് സഹായ പദ്ധതി</div>\n<h1 id="title">മസ്ജിദ് ശമ്പള സഹായം</h1>\n<p id="subtitle">മാസാന്ത സംഭാവനകളും ശമ്പള സഹായ വിതരണവും ഒരിടത്ത്.</p>\n</header>\n<div class="toolbar"><div><h2>മാസം തിരഞ്ഞെടുക്കുക</h2><p class="muted" id="period"></p></div>\n<div class="actions"><select id="month" aria-label="മാസം തിരഞ്ഞെടുക്കുക"></select></div></div>\n<div id="content" aria-live="polite"></div>\n<div class="foot">HAS • സംഭാവന രജിസ്റ്റർ · രേഖകൾ ഓരോ 60 സെക്കൻഡിലും പുതുക്കുന്നു</div>\n</main></div>\n<dialog id="preview"><h2>റിമൈൻഡർ പ്രിവ്യൂ</h2><div id="message" class="notice"></div><div class="actions"><button class="btn" id="closePreview">അടയ്ക്കുക</button></div></dialog>\n<script>\nconst RECORDS=__RECORDS__;\nconst PROBLEM=__ERROR__;\nconst esc=s=>String(s??\'\').replace(/[&<>"\']/g,c=>({\'&\':\'&amp;\',\'<\':\'&lt;\',\'>\':\'&gt;\',\'"\':\'&quot;\',"\'":\'&#39;\'}[c]));\nconst icon=id=>\'<svg class="ico" aria-hidden="true"><use href="#\'+id+\'"/></svg>\';\nconst months=[\'ജനുവരി\',\'ഫെബ്രുവരി\',\'മാർച്ച്\',\'ഏപ്രിൽ\',\'മേയ്\',\'ജൂൺ\',\'ജൂലൈ\',\'ഓഗസ്റ്റ്\',\'സെപ്റ്റംബർ\',\'ഒക്ടോബർ\',\'നവംബർ\',\'ഡിസംബർ\'];\nconst parts=new Intl.DateTimeFormat(\'en-CA\',{timeZone:\'Asia/Kolkata\',year:\'numeric\',month:\'2-digit\'}).formatToParts(new Date());\nconst current=parts.find(p=>p.type===\'year\').value+\'-\'+parts.find(p=>p.type===\'month\').value;\nconst label=k=>{let [y,m]=k.split(\'-\');return (months[+m-1]||m)+\' \'+y};\nconst money=n=>\'₹\'+Number(n||0).toLocaleString(\'en-IN\',{maximumFractionDigits:2});\nconst amount=s=>{let n=Number(String(s||\'\').replace(/[^\\d.-]/g,\'\'));return Number.isFinite(n)?n:0};\nconst data=RECORDS.map(r=>({month:r.Month,name:r.Contributor,amount:amount(r.Amount),recipient:r.Recipient||\'\',date:r.PaidDate||\'\',status:(r.Status||\'\').toUpperCase(),reference:r.Reference||\'\'}))\n .map(r=>({...r,paid:r.status?r.status===\'PAID\':!!r.date}));\nconst nav=[[\'grid\',\'ഡാഷ്ബോർഡ്\'],[\'people\',\'സംഭാവന പട്ടിക\'],[\'wallet\',\'സ്വീകർത്താക്കളുടെ കണക്ക്\'],[\'cal\',\'വരാനിരിക്കുന്ന ഊഴം\'],[\'bell\',\'റിമൈൻഡറുകൾ\'],[\'doc\',\'കമ്മിറ്റി റിപ്പോർട്ട്\']];\nlet page=\'grid\',selected=current,query=\'\',recipientScope=\'all\';\nconst sum=rs=>rs.reduce((n,r)=>n+r.amount,0), rows=k=>data.filter(r=>r.month===k);\nconst empty=()=>\'<div class="empty">ഈ കാലയളവിൽ രേഖകൾ ലഭ്യമല്ല.</div>\';\nfunction stat(title,val,desc,id,gold=false){return \'<div class="card"><div class="cardtop"><span class="muted">\'+title+\'</span><span class="tile \'+(gold?\'gold\':\'\')+\'">\'+icon(id)+\'</span></div><div class="metric">\'+val+\'</div><div class="muted">\'+desc+\'</div></div>\'}\nfunction person(r,i){return \'<div class="person"><span class="avatar">\'+esc(Array.from(r.name)[0]||\'هـ\')+\'</span><div class="who"><b>\'+esc(r.name)+\'</b><small>\'+money(r.amount)+(r.date?\' · \'+esc(r.date):\'\')+\'</small></div><span class="tag \'+(r.paid?\'\':\'pending\')+\'">\'+(r.paid?\'നൽകി\':\'നൽകാനുണ്ട്\')+\'</span></div>\'}\nfunction table(rs){return rs.length?\'<div class="tablewrap"><table><thead><tr><th>സംഭാവന നൽകിയ വ്യക്തി</th><th>തുക</th><th>നില</th><th>സ്വീകർത്താവ്</th><th>തീയതി</th><th>പണമിടപാട് റഫറൻസ്</th></tr></thead><tbody>\'+rs.map(r=>\'<tr><td>\'+esc(r.name)+\'</td><td>\'+money(r.amount)+\'</td><td><span class="tag \'+(r.paid?\'\':\'pending\')+\'">\'+(r.paid?\'നൽകി\':\'നൽകാനുണ്ട്\')+\'</span></td><td>\'+esc(r.recipient||\'—\')+\'</td><td>\'+esc(r.date||\'—\')+\'</td><td>\'+esc(r.reference||\'—\')+\'</td></tr>\').join(\'\')+\'</tbody></table></div>\':empty()}\nfunction upcoming(){let ks=[...new Set(data.filter(r=>r.month>current).map(r=>r.month))].sort().slice(0,6);return \'<section class="panel section"><div class="panelhead"><h2>വരാനിരിക്കുന്ന ഊഴങ്ങൾ</h2><span class="tile">\'+icon(\'cal\')+\'</span></div><p class="muted">അടുത്ത മാസങ്ങളിൽ സംഭാവന നൽകേണ്ടവർ</p>\'+(ks.length?\'<div class="upgrid">\'+ks.map(k=>\'<button class="monthcard" onclick="selectMonth(\\\'\'+k+\'\\\')"><span class="cal">\'+icon(\'cal\')+label(k)+\'</span><div class="names">\'+rows(k).map(r=>esc(r.name)).join(\' · \')+\'</div><div class="muted">\'+money(sum(rows(k)))+\' ആകെ</div></button>\').join(\'\')+\'</div>\':empty())+\'</section>\'}\nfunction recipients(rs){let groups=new Map();for(let r of rs){let key=r.recipient||\'സ്വീകർത്താവിനെ രേഖപ്പെടുത്തിയിട്ടില്ല\';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r)}return groups}\nfunction recipientCards(rs){let groups=recipients(rs);return groups.size?\'<div class="recipientgrid">\'+[...groups].map(([name,items])=>{let paid=items.filter(r=>r.paid&&r.recipient),pending=items.filter(r=>!r.paid);return \'<article class="recipientcard"><div class="cal">\'+icon(\'wallet\')+esc(name)+\'</div><div class="muted">ലഭിച്ചതായി രേഖപ്പെടുത്തിയ തുക</div><div class="metric">\'+money(sum(paid))+\'</div><div class="muted">നൽകാനുള്ള തുക · \'+money(sum(pending))+\'</div><div class="section"><h3>സംഭാവനയുടെ ഉറവിടം</h3>\'+items.map(r=>\'<div class="person"><div class="who"><b>\'+esc(r.name)+\'</b><small>\'+label(r.month)+\' · \'+money(r.amount)+\' · \'+(r.paid?\'നൽകി\':\'നൽകാനുണ്ട്\')+\'</small>\'+(r.reference?\'<small>റഫറൻസ് · \'+esc(r.reference)+\'</small>\':\'\')+\'</div></div>\').join(\'\')+\'</div></article>\'}).join(\'\')+\'</div>\':empty()}\nfunction go(p){page=p;query=\'\';render()}\nfunction selectMonth(k){selected=k;page=\'grid\';render()}\nfunction render(){\n document.getElementById(\'navs\').innerHTML=nav.map(([id,t])=>\'<button class="nav \'+(page===id?\'active\':\'\')+\'" onclick="go(\\\'\'+id+\'\\\')">\'+icon(id)+t+\'</button>\').join(\'\');\n document.getElementById(\'crumb\').textContent=nav.find(x=>x[0]===page)[1];\n const titles={grid:\'മസ്ജിദ് ശമ്പള സഹായം\',people:\'സംഭാവന പട്ടിക\',wallet:\'സ്വീകർത്താക്കളുടെ കണക്ക്\',cal:\'വരാനിരിക്കുന്ന ഊഴങ്ങൾ\',bell:\'റിമൈൻഡറുകൾ\',doc:\'കമ്മിറ്റി റിപ്പോർട്ട്\'};\n document.getElementById(\'title\').textContent=titles[page];\n document.getElementById(\'subtitle\').textContent=({grid:\'മാസാന്ത സംഭാവനകളും ശമ്പള സഹായ വിതരണവും ഒരിടത്ത്.\',wallet:\'ആർക്കെല്ലാം എത്ര തുക ലഭിച്ചു, ആരുടെ സംഭാവനയിൽ നിന്നാണ് എന്ന് പരിശോധിക്കുക.\'})[page]||\'മാസാന്ത സഹായ രേഖകൾ പരിശോധിക്കുക.\';\n let status=document.getElementById(\'live\');status.className=\'live \'+(PROBLEM?\'bad\':\'\');status.innerHTML=\'<i></i>\'+(PROBLEM?\'ബന്ധം ലഭ്യമല്ല\':\'ലൈവ് രേഖകൾ\');\n let ks=[...new Set([current,selected,...data.map(r=>r.month)])].sort().reverse();\n document.getElementById(\'month\').innerHTML=ks.map(k=>\'<option value="\'+k+\'">\'+label(k)+\'</option>\').join(\'\');\n document.getElementById(\'month\').value=selected;document.getElementById(\'period\').textContent=label(selected);\n let rs=rows(selected),paid=rs.filter(r=>r.paid),pending=rs.filter(r=>!r.paid),pct=rs.length?Math.round(paid.length/rs.length*100):0,html=\'\';\n if(PROBLEM)html+=\'<div class="notice bad">ഷീറ്റ് വായിക്കാനായില്ല. താഴെയുള്ള പുതുക്കൽ ബട്ടൺ ഉപയോഗിച്ച് വീണ്ടും ശ്രമിക്കുക. \'+esc(PROBLEM)+\'</div>\';\n if(page===\'grid\'){\n  html+=\'<div class="stats">\'+stat(\'ഈ മാസത്തെ ഊഴം\',rs.length,\'സംഭാവന നൽകേണ്ടവർ\',\'people\')+stat(\'ലഭിച്ച തുക\',money(sum(paid)),\'നൽകിയ സംഭാവന\',\'wallet\')+stat(\'നൽകാനുള്ള തുക\',money(sum(pending)),\'കുടിശ്ശിക\',\'clock\',true)+stat(\'പൂർത്തീകരണം\',pct+\'%\',\'പേയ്മെന്റ് നില\',\'check\')+\'</div>\';\n  html+=\'<div class="grid"><section class="panel"><div class="panelhead"><h2>സംഭാവന നൽകേണ്ടവർ</h2><span class="tag neutral">\'+label(selected)+\'</span></div>\'+(rs.length?\'<p class="muted">നൽകിയവർ · \'+paid.length+\'</p>\'+paid.map(person).join(\'\')+\'<p class="muted section">നൽകാനുള്ളവർ · \'+pending.length+\'</p>\'+pending.map(person).join(\'\'):empty())+\'</section>\';\n  html+=\'<section class="panel"><h2>പേയ്മെന്റ് പുരോഗതി</h2><p class="muted">തിരഞ്ഞെടുത്ത മാസത്തെ നില</p><div class="ringwrap"><div class="ring" style="background:conic-gradient(#25856a \'+pct+\'%,#e4e7db 0)"><div class="ringinside"><b>\'+pct+\'%</b><small>പൂർത്തിയായി</small></div></div><div class="legend"><div><i class="dot"></i>നൽകി <b>\'+paid.length+\'</b></div><div><i class="dot wait"></i>നൽകാനുണ്ട് <b>\'+pending.length+\'</b></div></div></div><button class="btn" onclick="go(\\\'wallet\\\')">സ്വീകർത്താക്കളുടെ കണക്ക്</button></section></div>\';\n  html+=\'<section class="panel section"><div class="panelhead"><h2>സ്വീകർത്താക്കളുടെ കണക്ക്</h2><button class="btn" onclick="go(\\\'wallet\\\')">മുഴുവൻ കാണുക</button></div><p class="muted">ലഭിച്ചതായി രേഖപ്പെടുത്തിയ തുകയും സംഭാവനയുടെ ഉറവിടവും</p>\'+recipientCards(paid.filter(r=>r.recipient))+\'</section>\'+upcoming();\n }else if(page===\'wallet\'){\n  let scoped=recipientScope===\'all\'?data:rs;\n  html+=\'<section class="panel"><div class="panelhead"><h2>സ്വീകർത്താവ് തിരിച്ചുള്ള തുക</h2><input class="search" id="search" placeholder="പേര് തിരയുക" aria-label="പേര് തിരയുക" value="\'+esc(query)+\'"></div><p class="muted">ഓരോ സ്വീകർത്താവിനും രേഖപ്പെടുത്തിയ തുകയും നൽകിയ വ്യക്തിയും.</p><div class="actions section"><button class="btn" onclick="setScope(\\\'all\\\')">എല്ലാ മാസങ്ങളും \'+(recipientScope===\'all\'?\'✓\':\'\')+\'</button><button class="btn" onclick="setScope(\\\'month\\\')">തിരഞ്ഞെടുത്ത മാസം \'+(recipientScope===\'month\'?\'✓\':\'\')+\'</button></div><div id="recipientResults">\'+recipientCards(scoped.filter(r=>r.recipient))+\'</div></section>\';\n  let unassigned=scoped.filter(r=>!r.recipient);if(unassigned.length)html+=\'<section class="panel section"><details><summary>സ്വീകർത്താവ് രേഖപ്പെടുത്താത്തവ · \'+unassigned.length+\'</summary>\'+table(unassigned)+\'</details></section>\';\n }else if(page===\'people\'){html+=\'<section class="panel"><h2>മാസാന്ത സംഭാവന രേഖകൾ</h2><p class="muted">\'+label(selected)+\'</p>\'+table(rs)+\'</section>\'}\n else if(page===\'cal\'){html+=upcoming()}\n else if(page===\'bell\'){html+=\'<section class="panel"><h2>നൽകാനുള്ളവർക്ക് റിമൈൻഡർ</h2><p class="muted">സന്ദേശത്തിന്റെ പ്രിവ്യൂ മാത്രം. സന്ദേശം സ്വയമേവ അയയ്ക്കുന്നില്ല.</p>\'+(pending.length?pending.map((r,i)=>\'<div class="person"><div class="who"><b>\'+esc(r.name)+\'</b><small>\'+money(r.amount)+\'</small></div><button class="btn" onclick="previewMessage(\'+i+\')">\'+icon(\'bell\')+\'സന്ദേശം കാണുക</button></div>\').join(\'\'):empty())+\'</section>\'}\n else{html+=\'<section class="panel"><h2>കമ്മിറ്റി റിപ്പോർട്ട്</h2><div class="notice">ലഭിച്ചത് \'+money(sum(paid))+\' · നൽകാനുള്ളത് \'+money(sum(pending))+\'</div>\'+table(rs)+\'<div class="actions section"><button class="btn" onclick="downloadReport()">CSV ഡൗൺലോഡ്</button><button class="btn" onclick="window.print()">പ്രിന്റ് ചെയ്യുക</button></div></section>\'}\n document.getElementById(\'content\').innerHTML=html;\n let search=document.getElementById(\'search\');if(search){let filter=()=>{query=search.value;let scope=recipientScope===\'all\'?data:rs;document.getElementById(\'recipientResults\').innerHTML=recipientCards(scope.filter(r=>r.recipient&&(r.recipient.toLowerCase().includes(query.toLowerCase())||r.name.toLowerCase().includes(query.toLowerCase()))))};search.oninput=filter;if(query)filter()}\n}\nfunction previewMessage(i){let r=rows(selected).filter(r=>!r.paid)[i];if(!r)return;document.getElementById(\'message\').textContent=\'ഹായ് \'+r.name+\', \'+label(selected)+\' മാസത്തെ HAS മസ്ജിദ് ശമ്പള സഹായ സംഭാവനയായ \'+money(r.amount)+\' നൽകാൻ ഓർമ്മിപ്പിക്കുന്നു. നന്ദി.\';document.getElementById(\'preview\').showModal()}\nfunction setScope(scope){recipientScope=scope;render()}\nfunction downloadReport(){let q=s=>\'"\'+String(s??\'\').replace(/"/g,\'""\')+\'"\';let csv=\'\\uFEFF\'+[[\'മാസം\',\'സംഭാവന നൽകിയ വ്യക്തി\',\'തുക\',\'നില\',\'സ്വീകർത്താവ്\',\'തീയതി\',\'റഫറൻസ്\'],...rows(selected).map(r=>[r.month,r.name,r.amount,r.paid?\'നൽകി\':\'നൽകാനുണ്ട്\',r.recipient,r.date,r.reference])].map(r=>r.map(q).join(\',\')).join(\'\\n\');let a=document.createElement(\'a\');a.href=URL.createObjectURL(new Blob([csv],{type:\'text/csv;charset=utf-8\'}));a.download=\'HAS-\'+selected+\'.csv\';a.click();URL.revokeObjectURL(a.href)}\ndocument.getElementById(\'month\').onchange=e=>{selected=e.target.value;render()};\ndocument.getElementById(\'closePreview\').onclick=()=>document.getElementById(\'preview\').close();\nrender();\n</script>\n</body>\n</html>\n'
+MONTHS = ("ജനുവരി", "ഫെബ്രുവരി", "മാർച്ച്", "ഏപ്രിൽ", "മേയ്", "ജൂൺ",
+          "ജൂലൈ", "ഓഗസ്റ്റ്", "സെപ്റ്റംബർ", "ഒക്ടോബർ", "നവംബർ", "ഡിസംബർ")
+PAID, PENDING = "നൽകി", "നൽകാനുണ്ട്"
+NAV = ("ഡാഷ്ബോർഡ്", "സംഭാവന പട്ടിക", "സ്വീകർത്താക്കളുടെ കണക്ക്",
+       "വരാനിരിക്കുന്ന ഊഴം", "റിമൈൻഡറുകൾ", "റിപ്പോർട്ടുകൾ")
+REPORTS = ("മാസാന്ത സംഗ്രഹം", "മുഴുവൻ സംഭാവന രജിസ്റ്റർ", "സ്വീകർത്താക്കളുടെ കണക്ക്",
+           "നൽകിയവരുടെ പട്ടിക", "കുടിശ്ശിക പട്ടിക", "വരാനിരിക്കുന്ന ഊഴം")
 
-st.set_page_config(page_title="HAS മസ്ജിദ് ശമ്പള സഹായം", page_icon="🕌", layout="wide")
-st.markdown("""<style>
-header[data-testid="stHeader"]{height:0;visibility:hidden}
-.block-container{padding:0!important;max-width:100%!important}
-[data-testid="stAppViewContainer"]{background:#f6f3eb}
-iframe{border:0}
-</style>""", unsafe_allow_html=True)
+
+def local_month():
+    return datetime.now(ZoneInfo("Asia/Kolkata")).strftime("%Y-%m")
+
+
+def month_label(key):
+    year, month = key.split("-")
+    return f"{MONTHS[int(month) - 1]} {year}"
+
+
+def money(value):
+    # Indian digit grouping, with paise when present.
+    value = round(float(value or 0), 2)
+    sign = "-" if value < 0 else ""
+    whole, fraction = f"{abs(value):.2f}".split(".")
+    tail, head = whole[-3:], whole[:-3]
+    groups = []
+    while head:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    return sign + "₹" + ",".join(groups + [tail]) + (("." + fraction) if fraction != "00" else "")
+
+
+def parse_amount(value):
+    try:
+        return float(re.sub(r"[^\d.\-]", "", str(value or "")) or 0)
+    except ValueError:
+        return 0.0
 
 
 def month_key(value):
-    value = value.strip()
     for fmt in ("%b-%y", "%b-%Y", "%B %Y", "%b %Y", "%Y-%m", "%Y-%m-%d",
                 "%m/%Y", "%d/%m/%Y", "%m/%d/%Y"):
         try:
-            return datetime.strptime(value, fmt).strftime("%Y-%m")
+            return datetime.strptime(value.strip(), fmt).strftime("%Y-%m")
         except ValueError:
             pass
     return ""
 
 
 def normalize_sheet(content):
-    """Read the published register, including merged month cells."""
     rows = list(csv.reader(io.StringIO(content)))
     aliases = {
         "month": {"month", "monthyear", "period"},
@@ -50,64 +81,398 @@ def normalize_sheet(content):
         "reference": {"reference", "paymentreference", "transactionreference", "referenceid",
                       "transactionid", "refno", "paymentref", "receiptno", "receipt"},
     }
-    header = None
     for i, row in enumerate(rows[:50]):
         names = [re.sub(r"[^a-z0-9]", "", cell.lower()) for cell in row]
         cols = {key: next((j for j, name in enumerate(names) if name in options), -1)
                 for key, options in aliases.items()}
         if cols["month"] >= 0 and cols["name"] >= 0:
-            header = i
             break
-    if header is None:
+    else:
         raise ValueError("മാസവും പേരും രേഖപ്പെടുത്തിയ കോളങ്ങൾ കണ്ടെത്താനായില്ല.")
-    output = io.StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow(["Month", "Contributor", "Amount", "PaidDate", "Recipient", "Status", "Reference"])
-    active_month = ""
-    count = 0
-    for row in rows[header + 1:]:
+    result, active_month = [], ""
+    for row in rows[i + 1:]:
         def cell(key):
             index = cols[key]
             return row[index].strip() if 0 <= index < len(row) else ""
-        month = cell("month")
-        if month:
-            active_month = month_key(month)
+        if cell("month"):
+            active_month = month_key(cell("month"))
         name, status = cell("name"), cell("status").upper()
         if not active_month or not name or name.lower().startswith(("total", "grand total")):
             continue
         if cols["status"] >= 0 and status not in {"PAID", "PENDING", "UNPAID", "NOT PAID"}:
             continue
-        writer.writerow([active_month, name, cell("amount"), cell("date") if status != "PENDING"
-                          and status not in {"UNPAID", "NOT PAID"} else "",
-                          cell("recipient"), status, cell("reference")])
-        count += 1
-    if not count:
-        raise ValueError("തലക്കെട്ടുകൾക്ക് താഴെ സംഭാവന രേഖകൾ കണ്ടെത്താനായില്ല.")
-    return output.getvalue()
+        paid = status == "PAID" if cols["status"] >= 0 else bool(cell("date"))
+        result.append({"month": active_month, "name": name, "amount": parse_amount(cell("amount")),
+                       "paid": paid, "recipient": cell("recipient"),
+                       "date": cell("date") if paid else "", "reference": cell("reference")})
+    if not result:
+        raise ValueError("സംഭാവന രേഖകൾ കണ്ടെത്താനായില്ല.")
+    return result
+
+
+@st.cache_data(ttl=55, show_spinner=False)
+def fetch_records(url):
+    response = requests.get(url, timeout=20, headers={"Cache-Control": "no-cache"})
+    response.raise_for_status()
+    content = response.content.decode("utf-8-sig")
+    if "<html" in content[:500].lower():
+        raise ValueError("ഷീറ്റിൽനിന്ന് CSV വിവരങ്ങൾ ലഭിച്ചില്ല.")
+    return normalize_sheet(content)
+
+
+def totals(rows):
+    received = sum(r["amount"] for r in rows if r["paid"])
+    pending = sum(r["amount"] for r in rows if not r["paid"])
+    return received, pending
+
+
+def grouped(rows, key):
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row[key]].append(row)
+    return dict(sorted(groups.items()))
+
+
+def make_pdf(kind, rows, filters):
+    """Generate a complete, shaped Malayalam PDF using the bundled Noto font."""
+    class ReportPDF(FPDF):
+        def header(self):
+            self.set_draw_color(189, 145, 73)
+            self.line(16, 8, 194, 8)
+
+        def footer(self):
+            self.set_y(-14)
+            self.set_font("NotoML", size=8)
+            self.set_text_color(76, 96, 88)
+            self.cell(0, 6, f"HAS · {self.page_no()}", align="C")
+
+    pdf = ReportPDF()
+    pdf.set_auto_page_break(True, margin=18)
+    pdf.add_font("NotoML", fname=str(FONT))
+    pdf.set_text_shaping(True)
+    pdf.set_margins(16, 14, 16)
+    pdf.add_page()
+    def write(height, text, fill=False):
+        pdf.set_x(16)
+        pdf.multi_cell(178, height, text, fill=fill)
+    pdf.set_text_color(16, 59, 53)
+    pdf.set_font("NotoML", size=19)
+    write(10, "HAS · മസ്ജിദ് ശമ്പള സഹായം")
+    pdf.set_font("NotoML", size=14)
+    write(8, kind)
+    pdf.set_draw_color(189, 145, 73)
+    pdf.line(16, pdf.get_y() + 2, 194, pdf.get_y() + 2)
+    pdf.ln(6)
+    pdf.set_font("NotoML", size=9)
+    pdf.set_text_color(76, 96, 88)
+    for line in filters:
+        write(5.5, line)
+    received, pending = totals(rows)
+    write(6, f"രേഖകൾ {len(rows)} · ലഭിച്ചത് {money(received)} · നൽകാനുള്ളത് {money(pending)}")
+    pdf.ln(3)
+
+    def heading(text):
+        if pdf.get_y() > 245:
+            pdf.add_page()
+        pdf.set_fill_color(229, 241, 232)
+        pdf.set_text_color(16, 59, 53)
+        pdf.set_font("NotoML", size=12)
+        write(8, text, fill=True)
+
+    def entry(r):
+        if pdf.get_y() > 247:
+            pdf.add_page()
+        pdf.set_text_color(29, 50, 43)
+        pdf.set_font("NotoML", size=10)
+        write(6, f'{r["name"]} · {money(r["amount"])} · {PAID if r["paid"] else PENDING}')
+        pdf.set_font("NotoML", size=9)
+        pdf.set_text_color(76, 96, 88)
+        details = [month_label(r["month"]), "സ്വീകർത്താവ് · " + (r["recipient"] or "രേഖപ്പെടുത്തിയിട്ടില്ല")]
+        if r["date"]:
+            details.append("തീയതി · " + r["date"])
+        if r["reference"]:
+            details.append("റഫറൻസ് · " + r["reference"])
+        write(5.5, " | ".join(details))
+        pdf.ln(2)
+
+    if kind == REPORTS[0]:
+        for month, items in grouped(rows, "month").items():
+            heading(month_label(month))
+            a, b = totals(items)
+            pdf.set_font("NotoML", size=10)
+            write(6, f"ലഭിച്ചത് {money(a)} · നൽകാനുള്ളത് {money(b)} · രേഖകൾ {len(items)}")
+            pdf.ln(3)
+            for item in sorted(items, key=lambda r: r["name"]):
+                entry(item)
+    elif kind == REPORTS[2]:
+        for recipient, items in grouped(rows, "recipient").items():
+            heading(recipient or "സ്വീകർത്താവ് രേഖപ്പെടുത്തിയിട്ടില്ല")
+            a, b = totals(items)
+            pdf.set_font("NotoML", size=10)
+            write(6, f"ലഭിച്ചത് {money(a)} · നൽകാനുള്ളത് {money(b)}")
+            for item in items:
+                entry(item)
+    else:
+        for item in sorted(rows, key=lambda r: (r["month"], r["name"])):
+            entry(item)
+    return bytes(pdf.output())
+
+
+def render_style():
+    font_data = base64.b64encode(FONT.read_bytes()).decode("ascii") if FONT.exists() else ""
+    css = """
+    <style>
+    @font-face{font-family:HASMalayalam;src:url(data:font/ttf;base64,FONT_DATA) format('truetype');font-display:swap}
+    :root{--deep:#103b35;--green:#17634f;--gold:#ba904b;--paper:#fffefa;--cream:#f6f3eb;--line:#dce2d6;--muted:#586e62}
+    [data-testid="stAppViewContainer"]{background:var(--cream);color:var(--deep)}
+    [data-testid="stHeader"]{height:0;visibility:hidden}
+    [data-testid="stMainBlockContainer"],.block-container{padding:0.75rem clamp(0.8rem,3vw,2.8rem) 1.5rem!important;max-width:1600px!important}
+    [data-testid="stVerticalBlock"]{gap:.65rem}
+    [data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] h1,
+    [data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3,
+    [data-testid="stWidgetLabel"] p,button p,label p{font-family:HASMalayalam,'Noto Sans Malayalam','Nirmala UI',sans-serif}
+    [data-testid="stRadio"] [role="radiogroup"]{display:flex;flex-wrap:wrap;gap:6px}
+    [data-testid="stRadio"] [role="radiogroup"] label{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:7px 11px;margin:0;transition:background .18s,border .18s}
+    [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked){background:var(--deep);border-color:var(--deep);color:#fff}
+    [data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) p{color:#fff}
+    [data-testid="stRadio"] [role="radiogroup"] label:hover{border-color:var(--gold)}
+    [data-testid="stDataFrame"],[data-testid="stExpander"],[data-testid="stSelectbox"]>div,
+    [data-testid="stMultiSelect"]>div{border-radius:12px}
+    [data-testid="stDownloadButton"] button,[data-testid="stButton"] button{border:1px solid #a5bcaa;border-radius:10px;background:var(--paper);color:var(--deep)}
+    [data-testid="stDownloadButton"] button:hover,[data-testid="stButton"] button:hover{border-color:var(--green);color:var(--green)}
+    .hasbrand{display:flex;align-items:center;gap:12px;padding:2px 0 7px;border-bottom:1px solid var(--line)}
+    .seal{width:45px;height:47px;display:grid;place-items:center;background:var(--deep);color:#f2d69a;
+      clip-path:polygon(50% 0,66% 11%,84% 10%,91% 29%,100% 44%,92% 60%,94% 78%,76% 87%,65% 100%,50% 93%,35% 100%,24% 87%,6% 78%,8% 60%,0 44%,9% 29%,16% 10%,34% 11%)}
+    .seal span{font:700 32px/1 'Traditional Arabic',serif;margin-top:-5px}
+    .brandname{font:800 23px/1.1 sans-serif;letter-spacing:.08em;color:var(--deep)}
+    .branddesc,.muted{font:12px/1.7 HASMalayalam,'Nirmala UI',sans-serif;color:var(--muted)}
+    .hero{position:relative;overflow:hidden;isolation:isolate;padding:17px 21px;border-radius:16px;
+      background:linear-gradient(110deg,#103b35,#1c6551);color:white;box-shadow:0 5px 16px #103b351a;animation:appear .4s ease}
+    .hero:before{content:"";position:absolute;inset:0 0 0 auto;width:38%;z-index:-1;opacity:.22;
+      background:repeating-conic-gradient(from 22.5deg at 50% 50%,transparent 0deg 22deg,#e6cc94 22deg 23deg,transparent 23deg 45deg);
+      background-size:44px 44px;mask-image:linear-gradient(to right,transparent,#000)}
+    .hero h1{font:700 clamp(23px,3vw,36px)/1.55 HASMalayalam,'Nirmala UI',sans-serif;margin:0;color:white}
+    .hero p{font:13px/1.7 HASMalayalam,'Nirmala UI',sans-serif;color:#d8e9df;margin:0}
+    .heroarch{position:absolute;right:3%;bottom:0;height:94%;width:17%;opacity:.38;z-index:-1}
+    .eyebrow{font:600 11px/1.6 HASMalayalam,'Nirmala UI',sans-serif;color:#e5c987}
+    .sectiontitle{font:700 21px/1.6 HASMalayalam,'Nirmala UI',sans-serif;color:var(--deep);margin:2px 0}
+    .statsgrid,.recipientgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+    .stat,.rcard,.box{background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 12px #103b3509}
+    .stat,.rcard{padding:14px;animation:appear .4s both;min-width:0;transition:transform .2s}
+    .stat:hover,.rcard:hover{transform:translateY(-2px)}
+    .stat:nth-child(2){animation-delay:.05s}.stat:nth-child(3){animation-delay:.1s}.stat:nth-child(4){animation-delay:.15s}
+    .stat .value,.rcard .value{font:700 clamp(21px,2.4vw,32px)/1.35 HASMalayalam,'Nirmala UI',sans-serif;color:var(--green);overflow-wrap:anywhere;margin:4px 0}
+    .stat.gold .value{color:#936219}.stat .label,.rcard .label{font:600 12px/1.7 HASMalayalam,'Nirmala UI',sans-serif;color:var(--muted)}
+    .box{padding:14px;margin:3px 0}.recipientgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .nextgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+    .nextcard{background:#edf2e8;border:1px solid var(--line);border-radius:13px;padding:12px}
+    .rcard .person{border-top:1px solid var(--line);padding:7px 0;font:12px/1.7 HASMalayalam,'Nirmala UI',sans-serif}
+    .tag{display:inline-block;padding:3px 9px;border-radius:20px;background:#e0f0e6;color:var(--green);font-size:11px}
+    .tag.wait{background:#fff0d1;color:#835414}
+    .progress{height:10px;overflow:hidden;border-radius:20px;background:#eadfc8;margin:6px 0}
+    .progress i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#18765d,#55a57e)}
+    @keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+    @media(max-width:900px){.statsgrid,.recipientgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:600px){[data-testid="stMainBlockContainer"],.block-container{padding:0.55rem .7rem 1rem!important}
+      [data-testid="stVerticalBlock"]{gap:.48rem}.hero{padding:12px 14px}.seal{width:36px;height:38px}
+      .seal span{font-size:26px}.brandname{font-size:19px}.stat,.rcard,.box{padding:10px}
+      .statsgrid{gap:7px}.recipientgrid,.nextgrid{grid-template-columns:1fr}
+      [data-testid="stRadio"] [role="radiogroup"]{gap:4px}
+      [data-testid="stRadio"] [role="radiogroup"] label{padding:4px 7px;font-size:11px}
+      [data-testid="stHorizontalBlock"]{flex-wrap:wrap;gap:.5rem}
+      [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{min-width:min(100%,150px)!important;flex:1 1 150px!important}
+    }
+    @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+    </style>"""
+    st.markdown(css.replace("FONT_DATA", font_data), unsafe_allow_html=True)
+
+
+def html_block(value):
+    st.markdown(value, unsafe_allow_html=True)
+
+
+def section(title, caption=""):
+    html_block(f'<div class="sectiontitle">{escape(title)}</div>'
+               + (f'<div class="muted">{escape(caption)}</div>' if caption else ""))
+
+
+def stat_cards(items):
+    html_block('<div class="statsgrid">' + "".join(
+        f'<div class="stat {"gold" if gold else ""}"><div class="label">{escape(title)}</div>'
+        f'<div class="value">{escape(str(value))}</div><div class="muted">{escape(note)}</div></div>'
+        for title, value, note, gold in items) + '</div>')
+
+
+def recipient_cards(rows):
+    groups = grouped([r for r in rows if r["recipient"]], "recipient")
+    if not groups:
+        st.info("സ്വീകർത്താവിനെ രേഖപ്പെടുത്തിയിട്ടില്ല.")
+        return
+    cards = []
+    for name, items in groups.items():
+        received, pending = totals(items)
+        sources = "".join(
+            f'<div class="person"><b>{escape(r["name"])}</b> · {money(r["amount"])}'
+            f' · {PAID if r["paid"] else PENDING} · {month_label(r["month"])}'
+            + (f' · റഫറൻസ് {escape(r["reference"])}' if r["reference"] else "") + '</div>'
+            for r in items)
+        cards.append(f'<div class="rcard"><div class="label">{escape(name)}</div>'
+                     f'<div class="value">{money(received)}</div><div class="muted">ലഭിച്ചതായി രേഖപ്പെടുത്തിയ തുക</div>'
+                     f'<div class="muted">നൽകാനുള്ളത് · {money(pending)}</div>{sources}</div>')
+    html_block('<div class="recipientgrid">' + "".join(cards) + '</div>')
+
+
+def table(rows):
+    if not rows:
+        st.info("ഈ കാലയളവിൽ രേഖകളില്ല.")
+        return
+    data = [{"മാസം": month_label(r["month"]), "സംഭാവന നൽകിയ വ്യക്തി": r["name"],
+             "തുക": money(r["amount"]), "നില": PAID if r["paid"] else PENDING,
+             "സ്വീകർത്താവ്": r["recipient"] or "—", "തീയതി": r["date"] or "—",
+             "റഫറൻസ്": r["reference"] or "—"} for r in rows]
+    st.dataframe(data, hide_index=True, width="stretch")
+
+
+def report_builder(records):
+    section("റിപ്പോർട്ട് തയ്യാറാക്കുക", "ആവശ്യമായ വിവരങ്ങൾ തിരഞ്ഞെടുത്ത് പൂർണ്ണമായ PDF തയ്യാറാക്കുക.")
+    kind = st.selectbox("റിപ്പോർട്ടിന്റെ ഇനം", REPORTS)
+    months = sorted({r["month"] for r in records})
+    if not months:
+        st.info("റിപ്പോർട്ടിനുള്ള രേഖകളില്ല.")
+        return
+    a, b = st.columns(2)
+    start = a.selectbox("ആരംഭ മാസം", months, format_func=month_label)
+    end = b.selectbox("അവസാന മാസം", [m for m in months if m >= start],
+                      index=len([m for m in months if m >= start]) - 1, format_func=month_label)
+    statuses = st.multiselect("പേയ്മെന്റ് നില", [PAID, PENDING], default=[PAID, PENDING])
+    in_period = [r for r in records if start <= r["month"] <= end]
+    people = sorted({r["name"] for r in in_period})
+    recipients = sorted({r["recipient"] for r in in_period if r["recipient"]})
+    chosen_people = st.multiselect("സംഭാവന നൽകിയവർ · എല്ലാം വേണമെങ്കിൽ ഒഴിച്ചിടുക", people)
+    chosen_recipients = st.multiselect("സ്വീകർത്താക്കൾ · എല്ലാം വേണമെങ്കിൽ ഒഴിച്ചിടുക", recipients)
+    rows = [r for r in in_period if (PAID if r["paid"] else PENDING) in statuses
+            and (not chosen_people or r["name"] in chosen_people)
+            and (not chosen_recipients or r["recipient"] in chosen_recipients)]
+    if kind == REPORTS[3]:
+        rows = [r for r in rows if r["paid"]]
+    elif kind == REPORTS[4]:
+        rows = [r for r in rows if not r["paid"]]
+    elif kind == REPORTS[5]:
+        rows = [r for r in rows if r["month"] > local_month()]
+    received, pending = totals(rows)
+    stat_cards([("രേഖകൾ", len(rows), "തിരഞ്ഞെടുത്തവ", False),
+                ("ലഭിച്ച തുക", money(received), "നൽകിയവ", False),
+                ("നൽകാനുള്ളത്", money(pending), "കുടിശ്ശിക", True),
+                ("മാസങ്ങൾ", len({r["month"] for r in rows}), "റിപ്പോർട്ടിൽ", False)])
+    if not rows:
+        st.info("ഈ ഫിൽട്ടറുകൾക്ക് രേഖകളില്ല.")
+        return
+    filters = [f"കാലയളവ് · {month_label(start)} മുതൽ {month_label(end)} വരെ",
+               "നില · " + (", ".join(statuses) or "ഒന്നുമില്ല"),
+               "സംഭാവന നൽകിയവർ · " + (", ".join(chosen_people) or "എല്ലാവരും"),
+               "സ്വീകർത്താക്കൾ · " + (", ".join(chosen_recipients) or "എല്ലാവരും")]
+    if FONT.exists():
+        st.download_button("PDF ഡൗൺലോഡ് ചെയ്യുക", make_pdf(kind, rows, filters),
+                           file_name="HAS-report.pdf", mime="application/pdf",
+                           width="stretch")
+        st.caption("PDF തുറന്ന് പ്രിന്റ് ചെയ്യാം. തിരഞ്ഞെടുത്ത എല്ലാ രേഖകളും PDF-ൽ ഉൾപ്പെടും.")
+    else:
+        st.error("PDF ഫോണ്ട് ഫയൽ ലഭ്യമല്ല. NotoSansMalayalam-Regular.ttf ആപ്പിനൊപ്പം ചേർക്കുക.")
+    with st.expander("റിപ്പോർട്ട് പ്രിവ്യൂ", expanded=True):
+        table(rows)
 
 
 @st.fragment(run_every="60s")
-def has_dashboard():
-    st.button("വിവരങ്ങൾ ഇപ്പോൾ പുതുക്കുക", key="has_refresh")
-    url = os.getenv("GCC_SHEET_URL", SHEET_URL)
-    problem, records = "", []
+def dashboard():
     try:
-        response = requests.get(url, timeout=25, headers={"Cache-Control": "no-cache"})
-        response.raise_for_status()
-        content = response.content.decode("utf-8-sig")
-        if "<html" in content[:500].lower():
-            raise ValueError("ഷീറ്റിൽനിന്ന് CSV വിവരങ്ങൾ ലഭിച്ചില്ല.")
-        records = list(csv.DictReader(io.StringIO(normalize_sheet(content))))
+        records = fetch_records(os.getenv("GCC_SHEET_URL", SHEET_URL))
     except requests.HTTPError as exc:
-        problem = f"ഷീറ്റ് ലഭ്യമല്ല. പ്രതികരണ കോഡ് {exc.response.status_code}."
+        st.error(f"ഷീറ്റ് ലഭ്യമല്ല. പ്രതികരണ കോഡ് {exc.response.status_code}.")
+        return
     except requests.RequestException:
-        problem = "ഗൂഗിൾ ഷീറ്റുമായി ബന്ധിപ്പിക്കാനായില്ല."
+        st.error("ഗൂഗിൾ ഷീറ്റുമായി ബന്ധിപ്പിക്കാനായില്ല. അടുത്ത മിനിറ്റിൽ വീണ്ടും ശ്രമിക്കും.")
+        return
     except (UnicodeError, ValueError) as exc:
-        problem = str(exc)
-    def script_json(value):
-        return json.dumps(value, ensure_ascii=True).replace("<", "\\u003c")
-    html = HTML.replace("__RECORDS__", script_json(records)).replace("__ERROR__", script_json(problem))
-    components.html(html, height=1050, scrolling=True)
+        st.error(str(exc))
+        return
+
+    html_block('<div class="hasbrand"><div class="seal" aria-label="അറബി അക്ഷരം"><span>هـ</span></div>'
+               '<div><div class="brandname">HAS</div><div class="branddesc">മസ്ജിദ് ശമ്പള സഹായ പദ്ധതി</div></div></div>')
+    page = st.radio("വിഭാഗം", NAV, horizontal=True, label_visibility="collapsed", key="has_nav")
+    months = sorted({local_month()} | {r["month"] for r in records}, reverse=True)
+    if page in (NAV[0], NAV[1], NAV[2], NAV[4]):
+        selected = st.selectbox("മാസം തിരഞ്ഞെടുക്കുക", months, format_func=month_label, key="has_month")
+    else:
+        selected = local_month()
+    rows = [r for r in records if r["month"] == selected]
+    received, pending = totals(rows)
+    paid_count = sum(r["paid"] for r in rows)
+
+    if page == NAV[0]:
+        html_block('<div class="hero"><svg class="heroarch" viewBox="0 0 120 100" fill="none" '
+                   'stroke="#efd5a0" stroke-width="1.5" aria-hidden="true">'
+                   '<path d="M8 100V52C8 30 35 20 60 3c25 17 52 27 52 49v48'
+                   'M17 100V54c0-19 22-28 43-44 21 16 43 25 43 44v46'
+                   'M32 100V67h56v33M37 67c0-13 12-20 23-30 11 10 23 17 23 30"/>'
+                   '</svg><div class="eyebrow">HAS · മാസാന്ത സഹായം</div>'
+                   '<h1>മസ്ജിദ് ശമ്പള സഹായം</h1><p>സംഭാവനകളും സഹായ വിതരണവും ഒരിടത്ത്.</p></div>')
+        stat_cards([("സംഭാവന നൽകേണ്ടവർ", len(rows), month_label(selected), False),
+                    ("ലഭിച്ച തുക", money(received), "നൽകിയ സംഭാവന", False),
+                    ("നൽകാനുള്ള തുക", money(pending), "കുടിശ്ശിക", True),
+                    ("നൽകിയവർ", f"{paid_count}/{len(rows)}", "പേയ്മെന്റ് നില", False)])
+        pct = round(100 * paid_count / len(rows)) if rows else 0
+        html_block(f'<div class="box"><div class="muted">പേയ്മെന്റ് പുരോഗതി · {pct}%</div>'
+                   f'<div class="progress"><i style="width:{pct}%"></i></div></div>')
+        section("തിരഞ്ഞെടുത്ത മാസത്തെ ഊഴം", month_label(selected))
+        table(rows)
+        section("സ്വീകർത്താക്കളുടെ കണക്ക്", "ഈ മാസത്തെ തുകയും സംഭാവനയുടെ ഉറവിടവും.")
+        recipient_cards(rows)
+        future = grouped([r for r in records if r["month"] > local_month()], "month")
+        section("വരാനിരിക്കുന്ന ഊഴങ്ങൾ", "അടുത്ത മൂന്ന് മാസങ്ങൾ")
+        if future:
+            cards = []
+            for month, items in list(future.items())[:3]:
+                names = " · ".join(escape(r["name"]) for r in items)
+                cards.append(f'<div class="nextcard"><div class="label">{month_label(month)}</div>'
+                             f'<div>{names}</div></div>')
+            html_block('<div class="nextgrid">' + "".join(cards) + '</div>')
+        else:
+            st.info("വരാനിരിക്കുന്ന മാസങ്ങളുടെ രേഖകളില്ല.")
+    elif page == NAV[1]:
+        section("മാസാന്ത സംഭാവന പട്ടിക", month_label(selected))
+        table(rows)
+    elif page == NAV[2]:
+        section("സ്വീകർത്താക്കളുടെ കണക്ക്", "ലഭിച്ച തുകയും നൽകിയ വ്യക്തിയും റഫറൻസും.")
+        scope = st.radio("കാലയളവ്", ("തിരഞ്ഞെടുത്ത മാസം", "എല്ലാ മാസങ്ങളും"), horizontal=True)
+        scope_rows = records if scope == "എല്ലാ മാസങ്ങളും" else rows
+        search = st.text_input("സ്വീകർത്താവിന്റെയോ സംഭാവന നൽകിയ വ്യക്തിയുടെയോ പേര് തിരയുക")
+        filtered = [r for r in scope_rows if not search or search.casefold() in
+                    (r["recipient"] + " " + r["name"]).casefold()]
+        recipient_cards(filtered)
+        with st.expander("സ്വീകർത്താവ് രേഖപ്പെടുത്താത്തവ"):
+            table([r for r in filtered if not r["recipient"]])
+    elif page == NAV[3]:
+        section("വരാനിരിക്കുന്ന ഊഴങ്ങൾ", "അടുത്ത മാസങ്ങളിൽ സംഭാവന നൽകേണ്ടവർ.")
+        future = [r for r in records if r["month"] > local_month()]
+        for month, items in grouped(future, "month").items():
+            with st.expander(month_label(month)):
+                table(items)
+        if not future:
+            st.info("വരാനിരിക്കുന്ന മാസങ്ങളുടെ രേഖകളില്ല.")
+    elif page == NAV[4]:
+        section("റിമൈൻഡറുകൾ", "സന്ദേശത്തിന്റെ പ്രിവ്യൂ മാത്രം. സ്വയമേവ അയയ്ക്കുന്നില്ല.")
+        pending_rows = [r for r in rows if not r["paid"]]
+        for r in pending_rows:
+            with st.expander(r["name"]):
+                st.write(f'ഹായ് {r["name"]}, {month_label(selected)} മാസത്തെ HAS മസ്ജിദ് ശമ്പള സഹായ '
+                         f'സംഭാവനയായ {money(r["amount"])} നൽകാൻ ഓർമ്മിപ്പിക്കുന്നു. നന്ദി.')
+        if not pending_rows:
+            st.info("ഈ മാസത്തിൽ നൽകാനുള്ള രേഖകളില്ല.")
+    else:
+        report_builder(records)
 
 
-has_dashboard()
+st.set_page_config(page_title="HAS മസ്ജിദ് ശമ്പള സഹായം", page_icon="🕌", layout="wide",
+                   initial_sidebar_state="collapsed")
+render_style()
+dashboard()

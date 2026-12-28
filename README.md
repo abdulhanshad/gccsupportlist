@@ -1,28 +1,23 @@
-# HAS Masjid Salary Support Dashboard
+# HAS മസ്ജിദ് ശമ്പള സഹായം
 
-## Update your Streamlit deployment
+## Streamlit Cloud
 
-Upload gcc_web_app.py and requirements.txt to the root of your GitHub
-repository. Set the Streamlit main file path to gcc_web_app.py. Commit to
-the branch used by the deployment.
+ഈ ഫോൾഡറിലെ gcc_web_app.py, requirements.txt, NotoSansMalayalam-Regular.ttf,
+Noto-LICENSE.txt എന്നിവ GitHub റിപ്പോസിറ്ററിയുടെ പ്രധാന ഫോൾഡറിൽ അപ്‌ലോഡ് ചെയ്യുക.
 
-The app includes the published Google Sheets CSV URL. It refreshes every
-60 seconds while the app is active. The dashboard is read-only.
+Streamlit-ൽ പ്രധാന ഫയലായി gcc_web_app.py തിരഞ്ഞെടുക്കുക.
 
-## Features
+## ഉപയോഗം
 
-- Malayalam interface with HAS Arabic-letter branding and geometric details
-- Monthly contributors, paid and pending amounts, and upcoming turns
-- Recipient ledger with amounts, contributing people, and reference numbers
-  when a reference column exists in the sheet
-- Monthly or all-month recipient view and search
-- Committee reports and reminder message previews
+- ഗൂഗിൾ ഷീറ്റിലെ രേഖകൾ ഓരോ 60 സെക്കൻഡിലും പുതുക്കുന്നു.
+- സ്വീകർത്താക്കളുടെ കണക്കിൽ ലഭിച്ച തുകയും സംഭാവനയുടെ ഉറവിടവും കാണാം.
+- റിപ്പോർട്ടുകളിൽ കാലയളവ്, വ്യക്തി, സ്വീകർത്താവ്, നില എന്നിവ തിരഞ്ഞെടുക്കാം.
+- PDF ഡൗൺലോഡ് ചെയ്ത് തുറന്ന് പ്രിന്റ് ചെയ്യാം.
+- WhatsApp റിമൈൻഡർ സന്ദേശങ്ങൾ പ്രിവ്യൂ ചെയ്യാം. സ്വയമേവ അയയ്ക്കുന്നില്ല.
 
-Recipient totals include only records marked PAID with a recipient. Pending
-or unassigned records are shown separately. The app does not infer missing
-transaction references or send WhatsApp messages.
-
-## Local run
+## പ്രാദേശികമായി പ്രവർത്തിപ്പിക്കാൻ
 
     pip install -r requirements.txt
     streamlit run gcc_web_app.py
+
+PDF പ്രിന്റിങ്ങിന് NotoSansMalayalam-Regular.ttf ഫയൽ ആപ്പിനൊപ്പം ഉണ്ടായിരിക്കണം.
