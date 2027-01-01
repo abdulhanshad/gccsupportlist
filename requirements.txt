@@ -4,3 +4,4 @@ fpdf2>=2.8,<3
 uharfbuzz>=0.39,<1
 tzdata
 convertdate==2.5.1
+adhanpy==1.0.5
