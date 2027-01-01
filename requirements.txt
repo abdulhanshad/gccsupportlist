@@ -3,3 +3,4 @@ requests>=2.32,<3
 fpdf2>=2.8,<3
 uharfbuzz>=0.39,<1
 tzdata
+convertdate==2.5.1
